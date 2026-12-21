@@ -1,6 +1,5 @@
 ﻿using LumosProtobuf;
 using Makaretu.Dns;
-using org.dmxc.lumos.Kernel.Input.v2;
 using org.dmxc.lumos.Kernel.Log;
 using org.dmxc.lumos.Kernel.Plugin;
 using Os2lPlugin.MessageFormats;
@@ -27,11 +26,7 @@ namespace Os2lPlugin
             ReLogCount = 10
         };
 
-        private Os2lBeatInputSource _beatInputSource;
-        private Os2lBeatChangeInputSource _beatChangeInputSource;
-        private Os2lBeatPosInputSource _beatPosInputSource;
-        private Os2lBeatBpmInputSource _beatBpmInputSource;
-        private Os2lBeatStrengthInputSource _beatStrengthInputSource;
+        private Os2lBeatNodeType _beatNodeType;
 
         private bool _shutdown;
         private TcpListener _server;
@@ -48,19 +43,8 @@ namespace Os2lPlugin
 
         protected override void startupPlugin()
         {
-            log.Debug("Register Os2lBeatInputSource");
-            _beatInputSource = new Os2lBeatInputSource();
-            _beatChangeInputSource = new Os2lBeatChangeInputSource();
-            _beatPosInputSource = new Os2lBeatPosInputSource();
-            _beatBpmInputSource = new Os2lBeatBpmInputSource();
-            _beatStrengthInputSource = new Os2lBeatStrengthInputSource();
-            InputManager.getInstance().RegisterSources(new IInputSource[]{
-                _beatInputSource,
-                _beatChangeInputSource,
-                _beatPosInputSource,
-                _beatBpmInputSource,
-                _beatStrengthInputSource
-            });
+            log.Debug("Register the node type OS2L Beat");
+            _beatNodeType = new Os2lBeatNodeType(this);
 
             _shutdown = false;
 
@@ -114,39 +98,11 @@ namespace Os2lPlugin
             _server?.Stop();
             _thread?.Join();
 
-            if (_beatInputSource != null)
+            if (_beatNodeType is not null)
             {
-                log.Debug("Unregister Os2lBeatInputSource");
-                InputManager.getInstance().UnregisterSource(_beatInputSource);
-                _beatInputSource = null;
-            }
-
-            if (_beatChangeInputSource != null)
-            {
-                log.Debug("Unregister Os2lBeatChangeInputSource");
-                InputManager.getInstance().UnregisterSource(_beatChangeInputSource);
-                _beatChangeInputSource = null;
-            }
-
-            if (_beatPosInputSource != null)
-            {
-                log.Debug("Unregister Os2lBeatPosInputSource");
-                InputManager.getInstance().UnregisterSource(_beatPosInputSource);
-                _beatPosInputSource = null;
-            }
-
-            if (_beatBpmInputSource != null)
-            {
-                log.Debug("Unregister Os2lBeatBpmInputSource");
-                InputManager.getInstance().UnregisterSource(_beatBpmInputSource);
-                _beatBpmInputSource = null;
-            }
-
-            if (_beatStrengthInputSource != null)
-            {
-                log.Debug("Unregister Os2lBeatStrengthInputSource");
-                InputManager.getInstance().UnregisterSource(_beatStrengthInputSource);
-                _beatStrengthInputSource = null;
+                log.Debug("Unregister the node type OS2L Beat");
+                _beatNodeType.Dispose();
+                _beatNodeType = null;
             }
         }
 
@@ -185,11 +141,7 @@ namespace Os2lPlugin
                                 case "beat":
                                     var beatMsg = JsonSerializer.Deserialize<OS2LBeatMessage>(data);
 
-                                    _beatInputSource.IncrementBeat();
-                                    _beatChangeInputSource.SetChange(beatMsg.Change);
-                                    _beatPosInputSource.SetPos(beatMsg.Position);
-                                    _beatBpmInputSource.SetBpm(beatMsg.Bpm);
-                                    _beatStrengthInputSource.SetStrength(beatMsg.Strength);
+                                    _beatNodeType?.SetBeat(beatMsg);
                                     break;
                                 case "button":
                                     var buttonMsg = JsonSerializer.Deserialize<OS2LButtonMessage>(data);
