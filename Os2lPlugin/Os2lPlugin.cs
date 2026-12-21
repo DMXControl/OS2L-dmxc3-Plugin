@@ -6,6 +6,7 @@ using Os2lPlugin.MessageFormats;
 using System;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -110,73 +111,57 @@ namespace Os2lPlugin
         {
             try
             {
-                Byte[] bytes = new Byte[1024];
-                String data = null;
-
                 while (!_shutdown)
                 {
-                    TcpClient client = _server.AcceptTcpClient();
-                    _beatNodeType?.SetConnected(true);
-                    try
-                    {
-                        NetworkStream stream = client.GetStream();
-
-                        int i;
-                        while ((i = stream.Read(bytes, 0, bytes.Length)) != 0)
-                        {
-                            data = System.Text.Encoding.ASCII.GetString(bytes, 0, i);
-                            try
-                            {
-                                JsonNode messageNode = JsonNode.Parse(data)!;
-
-                                string evt = "";
-                                try
-                                {
-                                    evt = messageNode["evt"].GetValue<string>();
-                                }
-                                catch
-                                {
-                                    // The JSON parameter "evt" is not in the message so it seems to not be a propper OS2L message
-                                }
-
-                                switch(evt)
-                                {
-                                    case "beat":
-                                        var beatMsg = JsonSerializer.Deserialize<OS2LBeatMessage>(data);
-
-                                        _beatNodeType?.SetBeat(beatMsg);
-                                        break;
-                                    case "button":
-                                        var buttonMsg = JsonSerializer.Deserialize<OS2LButtonMessage>(data);
-
-                                        // TODO other events and other beat properties
-
-                                        break;
-                                    case "command":
-                                        var commandMsg = JsonSerializer.Deserialize<OS2LCommandMessage>(data);
-
-                                        // TODO other events and other beat properties
-
-                                        break;
-                                }
-                            }
-                            catch (Exception e)
-                            {
-                                seLog.Warn(e.Message, e);
-                            }
-                        }
-                    }
-                    finally
-                    {
-                        client.Close();
-                        _beatNodeType?.SetConnected(false);
-                    }
+                    using var client = _server.AcceptTcpClient();
+                    HandleClient(client);
                 }
             }
             catch (Exception)
             {
                 // _server.AcceptTcpClient() is a blocking call and throws an exception on _server.Stop()
             }
+        }
+
+        /// <summary>
+        /// Handles the messages of the connected DJ software, until it closes the connection
+        /// </summary>
+        private void HandleClient(TcpClient client)
+        {
+            _beatNodeType?.SetConnected(true);
+            try
+            {
+                var stream = client.GetStream();
+                var buffer = new byte[1024];
+                int bytesRead;
+                while ((bytesRead = stream.Read(buffer, 0, buffer.Length)) != 0)
+                    HandleMessage(Encoding.ASCII.GetString(buffer, 0, bytesRead));
+            }
+            finally
+            {
+                _beatNodeType?.SetConnected(false);
+            }
+        }
+
+        private void HandleMessage(string message)
+        {
+            try
+            {
+                // Other events like "button" and "command" are not supported yet
+                if (GetEventName(message) == "beat")
+                    _beatNodeType?.SetBeat(JsonSerializer.Deserialize<OS2LBeatMessage>(message));
+            }
+            catch (Exception e)
+            {
+                seLog.Warn(e.Message, e);
+            }
+        }
+
+        /// <returns>The value of "evt", null if the message is no OS2L message</returns>
+        private static string GetEventName(string message)
+        {
+            return (JsonNode.Parse(message) is JsonObject messageObject) && (messageObject["evt"] is JsonValue eventValue)
+                && (eventValue.TryGetValue(out string eventName)) ? eventName : null;
         }
     }
 }
