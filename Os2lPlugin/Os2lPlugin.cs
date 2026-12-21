@@ -116,54 +116,61 @@ namespace Os2lPlugin
                 while (!_shutdown)
                 {
                     TcpClient client = _server.AcceptTcpClient();
-                    NetworkStream stream = client.GetStream();
-
-                    int i;
-                    while ((i = stream.Read(bytes, 0, bytes.Length)) != 0)
+                    _beatNodeType?.SetConnected(true);
+                    try
                     {
-                        data = System.Text.Encoding.ASCII.GetString(bytes, 0, i);
-                        try
-                        {
-                            JsonNode messageNode = JsonNode.Parse(data)!;
+                        NetworkStream stream = client.GetStream();
 
-                            string evt = "";
+                        int i;
+                        while ((i = stream.Read(bytes, 0, bytes.Length)) != 0)
+                        {
+                            data = System.Text.Encoding.ASCII.GetString(bytes, 0, i);
                             try
                             {
-                                evt = messageNode["evt"].GetValue<string>();
+                                JsonNode messageNode = JsonNode.Parse(data)!;
+
+                                string evt = "";
+                                try
+                                {
+                                    evt = messageNode["evt"].GetValue<string>();
+                                }
+                                catch
+                                {
+                                    // The JSON parameter "evt" is not in the message so it seems to not be a propper OS2L message
+                                }
+
+                                switch(evt)
+                                {
+                                    case "beat":
+                                        var beatMsg = JsonSerializer.Deserialize<OS2LBeatMessage>(data);
+
+                                        _beatNodeType?.SetBeat(beatMsg);
+                                        break;
+                                    case "button":
+                                        var buttonMsg = JsonSerializer.Deserialize<OS2LButtonMessage>(data);
+
+                                        // TODO other events and other beat properties
+
+                                        break;
+                                    case "command":
+                                        var commandMsg = JsonSerializer.Deserialize<OS2LCommandMessage>(data);
+
+                                        // TODO other events and other beat properties
+
+                                        break;
+                                }
                             }
-                            catch
+                            catch (Exception e)
                             {
-                                // The JSON parameter "evt" is not in the message so it seems to not be a propper OS2L message
+                                seLog.Warn(e.Message, e);
                             }
-
-                            switch(evt)
-                            {
-                                case "beat":
-                                    var beatMsg = JsonSerializer.Deserialize<OS2LBeatMessage>(data);
-
-                                    _beatNodeType?.SetBeat(beatMsg);
-                                    break;
-                                case "button":
-                                    var buttonMsg = JsonSerializer.Deserialize<OS2LButtonMessage>(data);
-
-                                    // TODO other events and other beat properties
-
-                                    break;
-                                case "command":
-                                    var commandMsg = JsonSerializer.Deserialize<OS2LCommandMessage>(data);
-
-                                    // TODO other events and other beat properties
-
-                                    break;
-                            }
-                        }
-                        catch (Exception e)
-                        {
-                            seLog.Warn(e.Message, e);
                         }
                     }
-
-                    client.Close();
+                    finally
+                    {
+                        client.Close();
+                        _beatNodeType?.SetConnected(false);
+                    }
                 }
             }
             catch (Exception)

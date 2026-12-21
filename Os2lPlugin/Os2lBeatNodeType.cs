@@ -10,7 +10,8 @@ using System.Threading;
 namespace Os2lPlugin
 {
     /// <summary>
-    /// The node type "OS2L Beat" with the values of the beat messages, which the DJ software sends
+    /// The node type "OS2L Beat" with the values of the beat messages, which the DJ software sends.
+    /// Its element is only offered while a DJ software is connected, so the nodes show that the values are missing.
     /// </summary>
     public sealed class Os2lBeatNodeType : IDisposable
     {
@@ -37,10 +38,14 @@ namespace Os2lPlugin
         public Os2lBeatNodeType(IPlugin plugin)
         {
             _type = InputManager.getInstance().RegisterPluginNodeType(CreateBuilder(plugin));
-            _type.SetElements(new[] { new PluginNodeElement(ELEMENT_ID, CATEGORY) });
         }
 
         public void Dispose() => _type.Dispose();
+
+        public void SetConnected(bool connected)
+        {
+            _type.SetElements(connected ? new[] { new PluginNodeElement(ELEMENT_ID, CATEGORY) } : Array.Empty<PluginNodeElement>());
+        }
 
         public void SetBeat(OS2LBeatMessage beatMessage)
         {
